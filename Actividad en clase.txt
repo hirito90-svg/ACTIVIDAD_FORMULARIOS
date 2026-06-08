@@ -1,0 +1,211 @@
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'dart:convert';
+
+void main() {
+  runApp(const MyApp());
+}
+
+class MyApp extends StatelessWidget {
+  const MyApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const MaterialApp(
+      home: PokemonPage(),
+      debugShowCheckedModeBanner: false,
+    );
+  }
+}
+
+class PokemonPage extends StatefulWidget {
+  const PokemonPage({super.key});
+
+  @override
+  State<PokemonPage> createState() => _PokemonPageState();
+}
+
+class _PokemonPageState extends State<PokemonPage> {
+  String nombre = '';
+  String imagen = '';
+  int experiencia = 0;
+  String habilidad = '';
+  String nombreBusqueda = 'pikachu'; // Nombre por defecto
+  final TextEditingController controller = TextEditingController(); // Controlador para el campo de texto
+
+  // Función para buscar Pokémon por nombre
+  Future<void> obtenerPokemon({String? nombreBuscado}) async {
+    // Si se proporciona un nombre, usarlo; si no, usar el actual
+    String buscar = nombreBuscado ?? nombreBusqueda;
+    
+    // Validar que el campo no esté vacío
+    if (buscar.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Por favor ingresa un nombre de Pokémon')),
+      );
+      return;
+    }
+
+    // Mostrar indicador de carga mientras se busca
+    setState(() {
+      nombre = '';
+      imagen = '';
+      experiencia = 0;
+      habilidad = '';
+    });
+
+    final url = Uri.parse('https://pokeapi.co/api/v2/pokemon/${buscar.toLowerCase()}');
+
+    try {
+      final response = await http.get(url);
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        setState(() {
+          nombre = data['name'];
+          experiencia = data['base_experience'];
+          imagen = data['sprites']['front_default'];
+          habilidad = data['abilities'][0]['ability']['name'];
+          nombreBusqueda = buscar; // Actualizar el nombre actual
+        });
+      } else if (response.statusCode == 404) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Pokémon "$buscar" no encontrado')),
+        );
+        setState(() {
+          nombre = '';
+          imagen = '';
+          experiencia = 0;
+          habilidad = '';
+        });
+      }
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Error de conexión. Verifica tu internet')),
+      );
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    obtenerPokemon(); // Cargar Pikachu por defecto
+  }
+
+  @override
+  void dispose() {
+    controller.dispose(); // Liberar el controlador
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Buscador de Pokémon'),
+        backgroundColor: Colors.red,
+        centerTitle: true,
+      ),
+      body: Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: Column(
+          children: [
+            // Campo de búsqueda
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: controller,
+                    decoration: InputDecoration(
+                      hintText: 'Ej: pikachu, charizard, mewtwo',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      prefixIcon: const Icon(Icons.search),
+                    ),
+                    onSubmitted: (value) {
+                      obtenerPokemon(nombreBuscado: value);
+                    },
+                  ),
+                ),
+                const SizedBox(width: 10),
+                ElevatedButton(
+                  onPressed: () {
+                    obtenerPokemon(nombreBuscado: controller.text);
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.red,
+                    padding: const EdgeInsets.symmetric(vertical: 15),
+                  ),
+                  child: const Text(
+                    'Buscar',
+                    style: TextStyle(fontSize: 16),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            
+            // Contenido del Pokémon
+            Expanded(
+              child: Center(
+                child: nombre.isEmpty
+                    ? const Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          CircularProgressIndicator(),
+                          SizedBox(height: 20),
+                          Text('Buscando Pokémon...'),
+                        ],
+                      )
+                    : Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          if (imagen.isNotEmpty)
+                            Image.network(
+                              imagen,
+                              height: 180,
+                              width: 180,
+                            ),
+                          const SizedBox(height: 20),
+                          Text(
+                            'Nombre: ${nombre.toUpperCase()}',
+                            style: const TextStyle(
+                              fontSize: 28,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: Colors.red[100],
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              'Experiencia base: $experiencia',
+                              style: const TextStyle(fontSize: 18),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: Colors.blue[100],
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              'Habilidad: ${habilidad.toUpperCase()}',
+                              style: const TextStyle(fontSize: 18),
+                            ),
+                          ),
+                        ],
+                      ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
